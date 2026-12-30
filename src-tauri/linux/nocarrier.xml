@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Linux does not know a QWK packet by itself: without this, opening one from the desktop would not start NoCarrier -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-qwk">
+    <comment>QWK mail packet</comment>
+    <generic-icon name="package-x-generic"/>
+    <glob pattern="*.qwk"/>
+    <glob pattern="*.qw0"/>
+    <glob pattern="*.qw1"/>
+    <glob pattern="*.qw2"/>
+    <glob pattern="*.qw3"/>
+    <glob pattern="*.qw4"/>
+    <glob pattern="*.qw5"/>
+    <glob pattern="*.qw6"/>
+    <glob pattern="*.qw7"/>
+    <glob pattern="*.qw8"/>
+    <glob pattern="*.qw9"/>
+  </mime-type>
+</mime-info>

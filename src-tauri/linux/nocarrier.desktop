@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NoCarrier
+Comment=Offline mailer from Reframe
+Exec=nocarrier %F
+Icon=nocarrier
+StartupWMClass=nocarrier
+Categories=Network;Email;
+MimeType=application/x-qwk;
+Terminal=false

@@ -1,0 +1,28 @@
+// With the message pane put away, the keys are for the row that is chosen, and the pane comes back with that one.
+await packets(1);
+await area('General chat');
+await row('Thursday chat moves');
+await until('the message', () => words('.head h2').includes('Thursday'));
+press('F8');
+await row('What are you all reading');
+press('f');
+await until('the writing pane', () => $('#write').offsetParent);
+same('what is passed on', $('#wSubject').value, 'Fwd: What are you all reading over the holidays?');
+await click('Discard');
+press('s');
+await until('a star on the chosen row', () => $('.row[aria-selected="true"] .starred'));
+press('F8');
+await until('the chosen message', () => words('.head h2').startsWith('What are you all reading'));
+press('F8');
+press('r');
+await until('the writing pane', () => $('#write').offsetParent);
+type('#text', 'Mostly packets.');
+await click('Keep as draft');
+await area('Drafts');
+await row('What are you all reading');
+$('#rows').focus();
+press('Enter');
+await click('Delete');
+await click('Delete');
+await until('the list again', () => $('#list').offsetParent && !$$('.rows .row').length);
+await done();

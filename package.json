@@ -1,0 +1,11 @@
+{
+  "name": "nocarrier",
+  "private": true,
+  "version": "0.3.4",
+  "description": "NoCarrier: offline mailer from Reframe",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What NoCarrier's window may do besides the commands in main.rs: hear events, and close",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:window:allow-destroy"
+  ]
+}

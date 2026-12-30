@@ -1,0 +1,68 @@
+// The line breaks after the board has the letter: it stays in the outbox, and goes only once. One that is refused comes back.
+// packets: OLDMILL.QWK
+const trial = (name, args = {}) => window.__TAURI__.core.invoke(name, args);
+const connect = async () => {
+  await until('the question for the line', () => $('.ask__line'));
+  type('.ask__line', 'https://canal.example/mailer#ABCD2345');
+  press('Enter');
+  await until('who it is', () => words('dialog[open] h2').startsWith('Connect to The'));
+  await click('Connect');
+  await until('it is connected', () => words('dialog[open] h2').endsWith('is connected'));
+};
+const letter = async (where, to, subject) => {
+  await area(where);
+  await click('New message');
+  await until('the writing pane', () => $('#write').offsetParent);
+  if (to) type('#wTo', to);
+  type('#wSubject', subject);
+  type('#text', 'Hello.');
+  await click('Save/Send');
+  await until('whether to send it', () => words('dialog[open] h2').endsWith('send it now?'));
+};
+await click('Connect a board');
+await connect();
+await click('Get and Send');
+await until('the mail', () => words('#status') === 'The Canal Basin: 3 new messages, 1 already read');
+await trial('board_breaks', { what: '/send' });
+await letter('Lock keepers', '', 'The sill');
+await click('Send now');
+await until('it broke', () => words('dialog[open] h2') === 'The call to The Canal Basin ended early');
+check('it says why', words('dialog[open]').includes('The line to the board broke.'));
+await click('OK');
+await area('Outbox');
+await row('The sill');
+check('that it was sent is told', words('#msg .head').includes('but the line broke before the board answered'));
+await click('Change it');
+await until('the writing pane', () => $('#write').offsetParent);
+check('a change is a second message', words('#writeNote').includes('second message'));
+await click('Discard');                                      // nothing was typed: it asks, as it is a letter that is kept
+await until('is it sure', () => $('dialog[open]'));
+await click('Keep writing');
+press('Escape');
+await until('the list', () => !$('#write').offsetParent);
+await letter('Private mail', 'Nobody', 'Are you there');
+check('the other goes too', words('dialog[open]').includes('1 other letter'));
+await click('Send now');
+await until('one came back', () => words('dialog[open] h2') === '1 letter came back');
+same('the bottom line', words('#status'), 'The Canal Basin: 1 reply sent, 1 came back, nothing new');
+same('the board has one', await trial('board_has'), ['The sill']);
+await click('Show Drafts');
+await row('Are you there');
+check('why it came back', words('.head__why').includes('There is no member called Nobody'));
+await click('Carry on writing');
+await until('the writing pane', () => $('#write').offsetParent);
+check('why, over the letter', words('#writeNote').includes('no member called Nobody'));
+check('another name can be typed', !!$('#wTo').offsetParent);
+type('#wTo', 'Maud Lock');
+await click('Save/Send');
+await until('whether to send it', () => words('dialog[open] h2').endsWith('send it now?'));
+await trial('board_forgets');
+await click('Send now');
+await until('the key is gone', () => words('dialog[open]').includes('does not know this NoCarrier any more'));
+await click('Connect again');
+await connect();
+await click('Get and Send');
+await until('it went', () => words('#status') === 'The Canal Basin: 1 reply sent, nothing new');
+same('each of them once', await trial('board_has'), ['The sill', 'Are you there']);
+same('one place for the board', $$('.tree__board').length, 1);
+await done();

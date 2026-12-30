@@ -1,0 +1,48 @@
+// The keyboard always has somewhere to be, and Caps Lock changes nothing.
+await packets(1);
+same('the keyboard after a packet', document.activeElement.id, 'rows');
+await area('General chat');
+named('Flat').focus();
+await click('Flat');
+same('the keyboard after Flat', document.activeElement.innerText, 'Flat');
+press('ArrowDown');
+await until('the first row chosen', () => $('.row[aria-selected="true"]'));
+same('the keyboard after an arrow', document.activeElement.id, 'rows');
+press('R');                                                      // Caps Lock
+await until('the writing pane', () => $('#write').offsetParent);
+check('R with Caps Lock is not a private reply', words('#wPlace') === 'General chat');
+await click('Discard');
+press('R', { shiftKey: true });
+await until('the writing pane', () => $('#write').offsetParent);
+check('Shift+R is a private reply', words('#wPlace') === 'Private mail');
+await click('Discard');
+const reload = new KeyboardEvent('keydown', { key: 'F5', bubbles: true, cancelable: true });
+document.body.dispatchEvent(reload);
+check('F5 would load the page again', reload.defaultPrevented);
+check('F5 asks for a board to connect', !$('dialog[open]'));
+await click('Mark all read');
+await until('all of it read', () => !named('Mark all read'));
+same('the keyboard after Mark all read', document.activeElement.id, 'rows');
+$$('.tree__item')[3].focus();
+press('ArrowDown');
+check('an arrow in the boards goes to the next', document.activeElement === $$('.tree__item')[4]);
+$('.tree__board .fold').focus();
+$('.tree__board .fold').click();
+check('the fold mark lost the keyboard', document.activeElement === $('.tree__board .fold'));
+$('.tree__board .fold').click();
+// Enter in the search waits for what was typed
+await area('General chat');
+type('#find', 'scores');
+press('Enter');
+await until('the found list', () => words('#listName') === 'Found');
+await until('the first one open', () => $('.head h2'));
+check('Enter opened a message that was not found', words('#msg').toLowerCase().includes('scores'));
+check('a row says nothing of itself', $('.row[aria-selected="true"]').ariaLabel.includes('from '));
+$('#layoutBtn').click();
+named('Vertical').focus();
+await click('Vertical');
+check('the layout menu lost the keyboard', document.activeElement.innerText.trim() === 'Vertical');
+document.activeElement.blur();
+press('Escape');
+check('Esc did not close the layout menu', $('#layoutMenu').hidden);
+await done();

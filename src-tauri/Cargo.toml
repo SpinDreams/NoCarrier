@@ -1,0 +1,29 @@
+[package]
+name = "nocarrier"
+description = "NoCarrier: offline mailer from Reframe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2", "time"] }     # for the made-up board, as the core has it
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+nocarrier-core = { path = "../core" }
+keyring = "4"                        # a board's key or password, in the computer's own store of passwords
+keyring-core = "1"                   # the same, where a key is to stay on this computer
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }   # the line to a board (web.rs)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }               # its https, and ftps (ftp.rs)
+ring = "0.17"                        # the sums under rustls: for a board whose key is shorter than rustls takes (ftp.rs)
+rustls-platform-verifier = "0.7"     # the computer's own check of a certificate, which reqwest uses too
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"            # open and save, asked for from Rust: the window never sees a path
+tauri-plugin-opener = "2"            # a web address in the browser, and the folder a file of replies is in
+tauri-plugin-single-instance = "2"   # a second launch hands its packets to the open window
+tauri-plugin-window-state = "2"      # the window opens where it was left

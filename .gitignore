@@ -1,0 +1,7 @@
+# what is ours alone: plans, notes, tools that need Reframe's code
+private/
+dist/
+target/
+node_modules/
+src-tauri/gen/
+__pycache__/

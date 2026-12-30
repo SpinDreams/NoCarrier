@@ -1,0 +1,30 @@
+// 1400x900
+// Mail to you from every board, stars, and what a board says itself.
+await packets(2);
+const count = name => +($$('.tree__item').find(x => x.innerText.trim().startsWith(name))?.querySelector('.count')?.innerText || 0), subjects = () => $$('.rows .c-subj').map(x => x.innerText.trim());
+await area('Mail to you');
+same('the title', words('#listName'), 'Mail to you');
+same('mail from both boards', [...new Set($$('.rows .c-to').map(x => x.innerText.split(', ')[1]))].sort(), ['Harbour Lights BBS', 'The Old Mill']);
+const was = count('Mail to you');
+check('it is counted', was === subjects().length && was > 2);
+await row('That modem you were after');
+await until('the message', () => words('#msg h2') === 'That modem you were after');
+same('one less', count('Mail to you'), was - 1);
+$('#rows').focus(); press('s'); await wait(100);
+same('the star is on', $('#star').ariaPressed, 'true');
+check('and in the list', $('.row[aria-selected="true"] .starred'));
+await area('Starred'); same('the starred one', subjects(), ['That modem you were after']);
+await row('That modem'); await until('it is starred', () => $('#star')?.ariaPressed === 'true');
+$('#star').click(); await wait(100); same('taken off', $('#star').ariaPressed, 'false');
+await area('Mail to you'); await area('Starred'); same('nothing left', words('.rows__none').startsWith('Nothing starred'), true);
+const bells = $$('.tree__item').filter(x => x.innerText.trim().startsWith('Notifications'));
+same('each board has the folder, and one has something in it', bells.map(b => !!b.querySelector('.count')), [false, true]);
+bells[1].click(); await wait(150);
+same('its pages', subjects(), ['Welcome', 'News', 'House rules', 'New files']);
+await row('House rules'); await until('the rules', () => words('#page').includes('Wipe your feet'));
+check('a page can be answered', !$('#reply'));
+$('#rows').focus(); press('r'); await wait(100); check('R answers a page', !$('#write').offsetParent);
+await row('Welcome'); await until('the picture', () => $('#page .screen'));
+same('two left', $('.tree__special.c-magenta .count').innerText, '2');
+same('over the areas, with private mail', [...$('.tree__special.c-magenta').querySelectorAll('.tree__name')].map(x => x.innerText), ['Notifications', 'Private mail']);
+await done();

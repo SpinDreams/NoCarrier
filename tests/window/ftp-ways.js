@@ -1,0 +1,31 @@
+// 900x700
+// A board by FTP on another port, protected from its first word, that calls back for files. Then it is reached in another way.
+const board = args => window.__TAURI__.core.invoke('ftp_is', args), heard = () => window.__TAURI__.core.invoke('ftp_heard'), open = () => words('dialog[open] h2');
+const fields = () => $$('#way-ftp input, #way-ftp select'), values = () => fields().map(f => f.value);
+const fill = (...all) => all.forEach((text, n) => { const f = fields()[n]; f.focus(); f.value = text; f.dispatchEvent(new Event('change', { bubbles: true })); });
+const secret = ' a made-up passw\u00f6rd ';
+await click('Connect a board'); await click('FTP');
+same('what is chosen at first', values(), ['', '', '', '', 'ftps', 'passive']);
+same('the usual port', fields()[1].placeholder, '21');
+const insecure = () => words('#way-ftp').includes('This method is insecure'); check('nothing to say of FTPS', !insecure());
+fill('canal.example', '99999', 'Ann Example', secret, 'ftp', 'active'); check('but of FTP', insecure());
+await click('Connect'); await until('no such port', () => $$('.ask__wrong').some(e => e.innerText.includes('from 1 to 65535')));
+same('all is still there', values(), ['canal.example', '99999', 'Ann Example', secret, 'ftp', 'active']);
+await board({ implicit: true });
+fill('canal.example', '', 'Ann Example', secret, 'implicit', 'active'); same('its own port', fields()[1].placeholder, '990');
+await click('Connect');
+await until('it is connected', () => open() === 'canal.example:990 is connected'); await click('Get and Send');
+await until('its mail', () => words('#status') === 'The Canal Basin: 1 new message');
+same('how it was reached', (await heard()).map(n => n > 0), [false, false, true]);
+$('.tree__cog').click(); await until('the cog', () => $('dialog[open] .about'));
+check('the cog tells', words('dialog[open]').includes('canal.example:990, by FTP, active'));
+await click('Change connection'); await until('the tab', () => open() === 'Connect a board');
+same('it is filled in, but for the password', values(), ['canal.example', '990', 'Ann Example', '', 'implicit', 'active']);
+check('the password has the keyboard', document.activeElement === fields()[3]);
+await board({ plain: true });
+fill('canal.example', '', 'Ann Example', secret, 'ftp', 'passive'); await click('Connect');
+await until('the same board, with no question', () => open() === 'The Canal Basin is connected'); await click('Later');
+same('still one', $$('.tree__cog').length, 1);
+$('.tree__cog').click(); await until('the cog', () => $('dialog[open] .about')); check('and it tells', words('dialog[open]').includes('canal.example, by FTP, not protected'));
+await click('Change connection'); await until('the tab', () => open() === 'Connect a board'); fields()[5].value = 'active'; fields()[5].dispatchEvent(new Event('change'));
+await done();
