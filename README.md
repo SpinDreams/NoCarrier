@@ -62,13 +62,13 @@ X is the version.
 
 ## Back up your messages
 
-NoCarrier keeps all your messages, drafts and settings in one file on your computer. Close NoCarrier, then copy that file somewhere safe. To go back to it, close NoCarrier and
+NoCarrier keeps all your messages, drafts and signature in one file on your computer. Close NoCarrier, then copy that file somewhere safe. To go back to it, close NoCarrier and
 put the copy in its place.
 
 - Windows: `%LOCALAPPDATA%\foo.reframe.nocarrier\nocarrier.sqlite3`
 - Linux: `~/.local/share/foo.reframe.nocarrier/nocarrier.sqlite3`
 
-Keys and passwords for your boards are not in it. On another computer you connect to them again.
+Keys and passwords for your boards are not in it, nor how you set up the window. On another computer you connect to your boards again.
 
 ## Something wrong?
 
