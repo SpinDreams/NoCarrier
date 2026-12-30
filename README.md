@@ -8,7 +8,7 @@ replies with the next call. It is for Windows and Linux, free, and open source.
 It works with any board that makes QWK packets. On a Reframe board, or one that gives its packets out by FTP, one button does the whole call:
 **Get and Send**.
 
-> This is a beta. Your mail is in one file (below): keep a copy of it.
+> This is a beta, so back up your messages now and then: [how to do that](#back-up-your-messages).
 
 ## What it does
 
@@ -57,9 +57,18 @@ X is the version.
 
 - NoCarrier goes on the network only to call the boards you connected, when you press Get and Send, or when it starts if you tick that in Settings. It has no accounts,
   counts nothing and sends nothing home. A web address in a message opens in your browser, after you say yes.
-- Your messages are in one file, `nocarrier.sqlite3`, in `%LOCALAPPDATA%\foo.reframe.nocarrier` on Windows and `~/.local/share/foo.reframe.nocarrier` on Linux.
 - A board's key or password is in Windows Credential Manager or the Linux desktop's keyring, and nowhere else.
 - FTP without protection sends your password so that others on the way can read it. NoCarrier says so before it does that.
+
+## Back up your messages
+
+NoCarrier keeps all your messages, drafts and settings in one file on your computer. Close NoCarrier, then copy that file somewhere safe. To go back to it, close NoCarrier and
+put the copy in its place.
+
+- Windows: `%LOCALAPPDATA%\foo.reframe.nocarrier\nocarrier.sqlite3`
+- Linux: `~/.local/share/foo.reframe.nocarrier/nocarrier.sqlite3`
+
+Keys and passwords for your boards are not in it. On another computer you connect to them again.
 
 ## Something wrong?
 
