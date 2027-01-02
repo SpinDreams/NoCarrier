@@ -5,6 +5,7 @@ use crate::charset::{changes, joined, Charset};
 use crate::{qwk, text, thread, wrong, Board, Delivery, Error, Letter, Message, Posts, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -128,8 +129,75 @@ const STEPS: [&str; 10] = [TABLES, SECOND, THIRD, FOURTH, FIFTH, SIXTH, SEVENTH,
 /// Whether a board has a line over the web, as Reframe has: that one takes and sends every letter there is.
 const WEB: &str = "address LIKE 'http%'";
 
-/// The database, and the packets that wait for the member to say whose they are.
-pub struct Store(Connection, pub(crate) Vec<Held>);
+/// How much mail is kept. None chosen yet keeps all.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Keep {
+    /// The newest `most` of each area, and none over `days` old.
+    Limits,
+    /// What came last from each board takes the place of what was there.
+    Last,
+    All,
+}
+
+/// The same for every board. 0 is no limit.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Keeping {
+    pub keep: Keep,
+    pub most: u32,
+    pub days: u32,
+}
+
+impl Keeping {
+    pub const FIRST: Keeping = Keeping { keep: Keep::Limits, most: 500, days: 0 };
+}
+
+/// Messages `m` that may be cleared: not the starred or private ones, nor one that a letter still to go answers, which needs its number.
+fn clearable() -> String {
+    format!(
+        "NOT m.starred AND NOT m.private AND m.area IN (SELECT a.id FROM areas a WHERE {} != 'private')
+         AND m.id NOT IN (SELECT answered FROM letters WHERE state != 'sent' AND answered IS NOT NULL)",
+        posts_of()
+    )
+}
+
+/// The ids of what is over the limits: ?1 a board or null for all, ?2 the most in an area, ?3 the days. One without a date counts as new.
+fn over_limits() -> String {
+    format!(
+        "SELECT m.id FROM messages m JOIN (SELECT m.id, row_number() OVER (PARTITION BY m.area ORDER BY m.written = '' DESC, m.written DESC, m.id DESC) AS place
+         FROM messages m JOIN areas a ON a.id = m.area WHERE ?1 IS NULL OR a.board = ?1) p ON p.id = m.id
+         WHERE ((?2 > 0 AND p.place > ?2) OR (?3 > 0 AND m.written != '' AND m.written < strftime('%Y-%m-%d %H:%M', 'now', 'localtime', '-' || ?3 || ' days')))
+         AND {}",
+        clearable()
+    )
+}
+
+/// Takes off what is over the limits, of one board or of all. Unlike what the member deletes it leaves no mark: with other limits an old
+/// packet can bring it again. Gives how many.
+fn clear_over(db: &Connection, board: Option<i64>, limits: &Keeping) -> Result<usize> {
+    if limits.keep != Keep::Limits {
+        return Ok(0);
+    }
+    let last = last_message(db)?;
+    let done = db.execute(&format!("DELETE FROM messages WHERE id IN ({})", over_limits()), params![board, limits.most, limits.days])?;
+    never_again(db, last)?;
+    Ok(done)
+}
+
+/// No message gets a number up to this one again.
+fn never_again(db: &Connection, last: i64) -> Result<()> {
+    db.execute("INSERT OR REPLACE INTO settings VALUES ('last_message', ?)", [last.to_string()])?;
+    Ok(())
+}
+
+/// The setting that has where a call to a board began, until one has got all there is.
+fn began(board: i64) -> String {
+    format!("began {board}")
+}
+
+/// The database, the packets that wait for the member to say whose they are, and the last message there was before the packets that are
+/// being opened now.
+pub struct Store(Connection, pub(crate) Vec<Held>, i64);
 
 /// A packet that waits: its short name is that of a board here, but it is not surely from that board.
 pub(crate) struct Held {
@@ -167,6 +235,8 @@ pub struct Taken {
     pub seen: usize,
     /// Messages that were here already. Ones the member has deleted are in none of these.
     pub had: usize,
+    /// Older messages that went to make room, or for being too old.
+    pub cleared: usize,
     pub damaged: bool,
     /// Letters that went back from the outbox to the drafts: the board no longer takes them where they were going.
     pub back: usize,
@@ -476,6 +546,11 @@ fn way_of(db: &Connection, board: i64) -> Result<Option<Way>> {
     Ok(db.query_row("SELECT code, name, address, account, login, cert, implicit, active FROM boards WHERE id = ? AND address != ''", [board], row).optional()?)
 }
 
+fn keeping_of(db: &Connection) -> Result<Option<Keeping>> {
+    let kept: Option<String> = db.query_row("SELECT value FROM settings WHERE key = 'keeping'", [], |r| r.get(0)).optional()?;
+    Ok(kept.and_then(|kept| serde_json::from_str(&kept).ok()))
+}
+
 /// Numbers as json_each() reads them: one change for them all is far quicker than one for each.
 fn list(ids: &[i64]) -> String {
     format!("[{}]", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
@@ -504,11 +579,15 @@ impl Store {
             db.pragma_update(None, "foreign_keys", false)?;
             let change = db.transaction()?;
             change.execute_batch(&steps.concat())?;
+            if was == 0 {                                        // one from before is asked first: it may have more than this
+                change.execute("INSERT INTO settings VALUES ('keeping', ?)", [json!(Keeping::FIRST).to_string()])?;
+            }
             change.pragma_update(None, "user_version", STEPS.len() as i64)?;
             change.commit()?;
         }
         db.pragma_update(None, "foreign_keys", true)?;
-        Ok(Store(db, vec![]))
+        let last = last_message(&db)?;
+        Ok(Store(db, vec![], last))
     }
 
     // ---- what came in ---------------------------------------------------------------------------------------
@@ -540,14 +619,16 @@ impl Store {
             )?;
             areas.insert(&a.code, id);
         }
-        let (mut new, mut seen, mut gone) = (0, 0, 0);
-        let mut last = last_message(&db)?;
+        let (mut had, mut here) = (0, Vec::new());               // `here`: what of this packet was here before it
+        let before = last_message(&db)?;
+        let mut last = before;
         {
             let mut deleted = db.prepare("SELECT 1 FROM gone WHERE area = ?1 AND code = ?2 AND print = ?3")?;
             let mut add = db.prepare(
                 "INSERT INTO messages (area, code, print, sender, recipient, subject, written, reply_to, private, to_member, body, net_id, net_reply, id, read)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT DO NOTHING",
             )?;
+            let mut known = db.prepare("SELECT id FROM messages WHERE area = ?1 AND code = ?2 AND print = ?3")?;
             let mut same = db.prepare("SELECT id FROM messages WHERE area = ?1 AND code = ?2 AND written = ?3 AND print != ?4")?;
             let mut better = db.prepare("UPDATE messages SET (print, sender, recipient, subject, body, private, to_member) = (?2, ?3, ?4, ?5, ?6, ?7, ?8) WHERE id = ?1")?;
             let mut forget = db.prepare("DELETE FROM words WHERE rowid = ?")?;
@@ -555,13 +636,14 @@ impl Store {
             for m in &packet.messages {
                 let (area, print) = (areas[&m.area], print(m));
                 if deleted.exists(params![area, m.code, print])? {
-                    gone += 1;
                     continue;
                 }
                 // a board on the web sends the same message with every letter there is over that, and in a packet with the PC's: the
                 // whole one takes the place of the other
                 let other: Option<i64> = if wired { same.query_row(params![area, m.code, m.written, print], |r| r.get(0)).optional()? } else { None };
                 if let Some(id) = other {
+                    had += 1;
+                    here.push(id);
                     if line {
                         better.execute(params![id, print, m.from, m.to, m.subject, m.body, m.private, m.to_member])?;
                         forget.execute([id])?;
@@ -576,7 +658,9 @@ impl Store {
                 {
                     last += 1;
                     index.execute(params![last, searched(&m.from), searched(&m.to), searched(&m.subject), searched(&plain(&m.body))])?;
-                    *(if m.read { &mut seen } else { &mut new }) += 1;
+                } else {
+                    had += 1;
+                    here.push(known.query_row(params![area, m.code, print], |r| r.get(0))?);
                 }
             }
         }
@@ -597,8 +681,77 @@ impl Store {
             ),
             [board],
         )?;
+        let cleared = match keeping_of(&db)? {
+            Some(Keeping { keep: Keep::Last, .. }) if last > before => {
+                let began: Option<i64> = db.query_row("SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?", [began(board)], |r| r.get(0)).optional()?;
+                db.execute(
+                    &format!(
+                        "DELETE FROM messages WHERE id IN (SELECT m.id FROM messages m JOIN areas a ON a.id = m.area WHERE a.board = ?1 AND m.id <= ?2
+                         AND m.id NOT IN (SELECT value FROM json_each(?3)) AND {})",
+                        clearable()
+                    ),
+                    params![board, began.unwrap_or(self.2), list(&here)],
+                )?
+            }
+            Some(limits) => clear_over(&db, Some(board), &limits)?,
+            None => 0,
+        };
+        // not one that was over the limits as it came
+        let (new, seen): (i64, i64) = db.query_row("SELECT COUNT(*) FILTER (WHERE NOT read), COUNT(*) FILTER (WHERE read) FROM messages WHERE id > ?", [before], |r| Ok((r.get(0)?, r.get(1)?)))?;
         db.commit()?;
-        Ok(Taken { board, name: b.name.clone(), new, seen, had: packet.messages.len() - new - seen - gone, damaged: packet.damaged, back })
+        if cleared > 0 {
+            self.give_back()?;
+        }
+        Ok(Taken { board, name: b.name.clone(), new: new as usize, seen: seen as usize, had, cleared, damaged: packet.damaged, back })
+    }
+
+    /// Packets come now that the member opens together: what came before them is what Keep::Last clears.
+    pub fn opening(&mut self) -> Result<()> {
+        self.2 = last_message(&self.0)?;
+        Ok(())
+    }
+
+    /// The same for a call to a board. One that goes on where another ended early began where that one did.
+    pub fn calling(&mut self, board: i64) -> Result<()> {
+        self.0.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT DO NOTHING", params![began(board), last_message(&self.0)?.to_string()])?;
+        Ok(())
+    }
+
+    /// How much mail is kept, or None when the member has not been asked.
+    pub fn keeping(&self) -> Result<Option<Keeping>> {
+        keeping_of(&self.0)
+    }
+
+    /// How many messages would go with these limits.
+    pub fn over(&self, limits: &Keeping) -> Result<usize> {
+        if limits.keep != Keep::Limits {
+            return Ok(0);
+        }
+        let over: i64 = self.0.query_row(&format!("SELECT COUNT(*) FROM ({})", over_limits()), params![None::<i64>, limits.most, limits.days], |r| r.get(0))?;
+        Ok(over as usize)
+    }
+
+    /// Keeps to these limits from now on. Gives how many messages went at once.
+    pub fn keep_to(&mut self, limits: &Keeping) -> Result<usize> {
+        let db = self.0.transaction()?;
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('keeping', ?)", [json!(limits).to_string()])?;
+        let done = clear_over(&db, None, limits)?;
+        db.commit()?;
+        if done > 0 {
+            self.give_back()?;
+        }
+        Ok(done)
+    }
+
+    /// Makes the file smaller when much of it is empty. Little room is left as it is: the next messages fill it.
+    fn give_back(&self) -> Result<()> {
+        let number = |name| self.0.pragma_query_value(None, name, |r| r.get::<_, i64>(0));
+        let (free, all, size) = (number("freelist_count")?, number("page_count")?, number("page_size")?);
+        if free * size > 1_000_000 && free * 4 > all {
+            // it needs room for a second file: without that the first stays as it is, and nothing is wrong with it
+            let _ = self.0.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+        Ok(())
     }
 
     /// Which board here this is, by what it says of itself and what the member says. It is added when it is new, else brought up to date.
@@ -682,8 +835,9 @@ impl Store {
     /// Takes a board off this computer, with its messages and what was written to it.
     pub fn forget(&mut self, board: i64) -> Result<()> {
         let db = self.0.transaction()?;
-        db.execute("INSERT OR REPLACE INTO settings VALUES ('last_message', ?)", [last_message(&db)?.to_string()])?;
+        never_again(&db, last_message(&db)?)?;
         db.execute("DELETE FROM boards WHERE id = ?", [board])?;
+        db.execute("DELETE FROM settings WHERE key = ?", [began(board)])?;
         db.commit()?;
         Ok(())
     }
@@ -1125,6 +1279,7 @@ impl Store {
     /// Takes a board's line away. Its messages stay.
     pub fn disconnect(&mut self, board: i64) -> Result<()> {
         self.0.execute("UPDATE boards SET address = '', account = '', login = '', cert = x'', implicit = 0, active = 0 WHERE id = ?", [board])?;
+        self.0.execute("DELETE FROM settings WHERE key = ?", [began(board)])?;
         Ok(())
     }
 
@@ -1161,8 +1316,12 @@ impl Store {
         Ok(())
     }
 
-    pub fn called(&mut self, board: i64, now: &str) -> Result<()> {
+    /// A call went well. `all`: nothing is left there.
+    pub fn called(&mut self, board: i64, now: &str, all: bool) -> Result<()> {
         self.0.execute("UPDATE boards SET called = ? WHERE id = ?", params![now, board])?;
+        if all {
+            self.0.execute("DELETE FROM settings WHERE key = ?", [began(board)])?;
+        }
         Ok(())
     }
 

@@ -103,6 +103,8 @@ pub struct Called {
     pub new: usize,
     /// Messages that came and were read on the board, or are the member's own.
     pub seen: usize,
+    /// Older messages that went from here to make room, or for being too old.
+    pub cleared: usize,
     /// Messages that are still on the board.
     pub left: usize,
     /// Why it ended early, or empty.
@@ -283,13 +285,14 @@ pub fn call(line: &impl Line, mail: &impl Shared, board: i64, key: &str, now: &s
         if code != way.code {
             return wrong(format!("The board at that address calls itself {code} now, and it was {}. If that is right, disconnect it and connect again", way.code));
         }
+        mail.with(|store| store.calling(board))?;
         let asked = |what, body| line.ask(Ask { address: &way.address, what, key: Some(key), body: Some(body) });
         let kept = send(&asked, mail, board, now, tell, &mut out)?;
         get(&asked, mail, board, &way.code, tell, &mut out)?;
         kept
     };
     match run() {
-        Ok(()) => mail.with(|store| store.called(board, now))?,
+        Ok(()) => mail.with(|store| store.called(board, now, out.left == 0))?,
         Err(why) => out.wrong = why.0,
     }
     Ok(out)
@@ -382,7 +385,7 @@ fn get(asked: &impl Fn(&'static str, Body) -> Result<Reply>, mail: &impl Shared,
         }
         let (name, count) = (header("x-packet").to_string(), packet.messages.len());
         let taken = mail.with(|store| store.take("qwk", &packet, Some(Whose::Line(board))))?;
-        (out.new, out.seen, out.left) = (out.new + taken.new, out.seen + taken.seen, header("x-left").parse().unwrap_or(0));
+        (out.new, out.seen, out.cleared, out.left) = (out.new + taken.new, out.seen + taken.seen, out.cleared + taken.cleared, header("x-left").parse().unwrap_or(0));
         if count == 0 {
             break;
         }

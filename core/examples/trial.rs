@@ -122,6 +122,7 @@ impl Trial {
             "open_packets" => {
                 let Some(file) = self.packets.pop_front() else { return Ok(json!([])) };
                 let name = file.file_name().unwrap().to_string_lossy().into_owned();
+                self.mail.0.borrow_mut().opening().map_err(|e| e.0)?;
                 Ok(json!([match qwk::open(&std::fs::read(&file).unwrap()) {
                     Ok(packet) => calls::came(&mut self.mail.0.borrow_mut(), &name, packet),
                     Err(why) => json!({ "file": name, "wrong": why.0 }),
@@ -179,6 +180,8 @@ impl Trial {
                 self.board.next(what, Fault::Mute);
                 Ok(Value::Null)
             }
+            // as it is for who had NoCarrier before there were limits
+            "never_asked" => self.mail.0.borrow_mut().set("keeping", "").map(|()| Value::Null).map_err(|e| e.0),
             "board_forgets" => {
                 self.board.0.lock().unwrap().gone = true;
                 Ok(Value::Null)

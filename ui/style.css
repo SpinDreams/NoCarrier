@@ -411,6 +411,7 @@ dialog::backdrop { background: rgb(0 0 0 / .38); }
 .ask textarea { width: 100%; resize: vertical; padding: var(--space-xs); font: 400 var(--text-s)/1.45 var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-s); user-select: text; }
 .ask__line { width: 100%; margin-top: var(--space-s); font-family: var(--mono); }
 .ask .seg { margin: var(--space-xs) 0; } .ask__panel { min-height: 176px; } .ask__field { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; margin-top: var(--space-xs); color: var(--muted); } .ask__pair { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: var(--space-s); margin-top: var(--space-s); } .ask__pair > * { margin: 0; } .ask__pair > :last-child { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-xs); }
+.ask__field--wide { grid-template-columns: 150px 120px; }
  .ask .ask__wrong { color: var(--red); }
 .about { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px var(--space-m); user-select: text; } .about dt { color: var(--muted); } .about dd { overflow-wrap: anywhere; }
 .whose { margin-top: var(--space-s); border-collapse: collapse; user-select: text; } .whose td, .whose th { padding: 3px var(--space-m) 3px 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }

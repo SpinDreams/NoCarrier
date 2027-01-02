@@ -757,8 +757,8 @@ async function packetsCame(came) {
   const good = came.filter(c => c.taken), bad = came.filter(c => c.wrong);
   if (good.length) {
     await reload();
-    const last = good.at(-1).taken, news = good.reduce((n, c) => n + c.taken.new, 0), had = good.reduce((n, c) => n + c.taken.had, 0);
-    say(`${good.length > 1 ? `${good.length} packets` : last.name} opened: ${many(news, 'new message')}${had ? `, ${had.toLocaleString('en-GB')} already here` : ''}`);
+    const last = good.at(-1).taken, news = good.reduce((n, c) => n + c.taken.new, 0), had = good.reduce((n, c) => n + c.taken.had, 0), cleared = good.reduce((n, c) => n + c.taken.cleared, 0);
+    say(`${good.length > 1 ? `${good.length} packets` : last.name} opened: ${many(news, 'new message')}${had ? `, ${had.toLocaleString('en-GB')} already here` : ''}${cleared ? `, ${many(cleared, 'older one')} cleared` : ''}`);
     if (!isWriting()) {
       const board = S.boards.find(b => b.id === last.board), area = board.areas.find(a => a.unread) || board.areas.find(a => a.total) || board.areas[0];
       if (area) await showArea(area.id);
@@ -768,14 +768,52 @@ async function packetsCame(came) {
     const back = good.reduce((n, c) => n + c.taken.back, 0);
     if (back) await question(`${many(back, 'letter')} went back to Drafts`, [`The board no longer takes ${back > 1 ? 'letters like those in the areas they were going to. Open them in Drafts and choose others.' : 'a letter like that in the area it was going to. Open it in Drafts and choose another.'}`]);
     if (damaged.length) await question('Part of a packet was damaged', [`Everything that could be read in ${damaged.join(', ')} is here. The board can make the packet again.`]);
+    await askLimits();
   }
   if (bad.length) await question(bad.length > 1 ? 'Some files were not opened' : `${bad[0].file} was not opened`, bad.map(b => bad.length > 1 ? `${b.file}: ${b.wrong}` : b.wrong));
 }
 
 export async function openPackets() { await packetsCame(await ask('open_packets')); }
 
+/** What NoCarrier keeps to when the member has not chosen: limits, once they have said yes to what would go. */
+const FIRST = { keep: 'limits', most: 500, days: 0 };
+
+/** Asks once about the limits, when something would go: who had NoCarrier before there were any may have much more here. */
+export async function askLimits() {
+  const { keeping } = await call('start'), over = keeping ? 0 : await call('over', FIRST);
+  if (!over) return;
+  const keep = await question(`Keep the newest ${FIRST.most} in each area?`, [`${many(over, 'older message')} would go from this computer. Starred and private messages stay, and so does what you wrote. You can change this in Settings.`],
+    [['Keep everything', 'all', ''], [`Keep the newest ${FIRST.most}`, 'limits', 'primary']]);
+  if (keep) await keepTo({ ...FIRST, keep });
+}
+
+async function keepTo(keeping) {
+  const went = await call('keep_to', keeping);
+  if (!went) return;
+  if (isWriting()) await reload(); else await refresh();
+  say(`${many(went, 'older message')} cleared`);
+}
+
+/** The part of Settings for how much mail is kept. `read` gives what is chosen there. */
+function limits(now) {
+  const number = (value, label, none) => Object.assign(el('input'), { type: 'number', min: 0, max: 1000000, value: value || '', placeholder: none, ariaLabel: label });
+  const keep = el('select'), most = number(now.most, 'Most messages in each area', 'No limit'), days = number(now.days, 'Days', 'No limit');
+  keep.append(new Option('With limits', 'limits'), new Option('Last packet only', 'last'), new Option('Everything', 'all'));
+  keep.value = now.keep;
+  keep.ariaLabel = 'Messages to keep';
+  const field = (text, line) => el('label', 'ask__field ask__field--wide', el('span', '', text), line), note = el('p', 'muted');
+  const fields = el('div', '', field('Most in each area', most), field('Days to keep them', days));
+  keep.onchange = () => {
+    fields.hidden = keep.value !== 'limits';
+    note.textContent = { limits: 'The oldest go first. Starred and private messages stay.', last: 'The next packet takes the place of what is here from its board. Starred and private messages stay.', all: 'Nothing goes unless you delete it.' }[keep.value];
+  };
+  keep.onchange();
+  const whole = line => Math.min(Math.max(Math.trunc(+line.value) || 0, 0), 1000000);
+  return { parts: [keep, fields, note], read: () => ({ keep: keep.value, most: whole(most), days: whole(days) }) };
+}
+
 async function settings() {
-  const { version, settings: kept } = await call('start');
+  const { version, settings: kept, keeping } = await call('start'), was = keeping || { ...FIRST, keep: 'all' }, mail = limits(was);
   const first = el('input');
   first.type = 'checkbox';
   first.checked = kept.call === 'on';
@@ -788,12 +826,18 @@ async function settings() {
   all.onchange = async () => { like({ scale: +all.value }); await ask('size', { percent: liked.scale }); };
   await question('Settings', [
     el('h3', '', 'Size of everything'), all, el('p', 'muted', 'All of the window, letters and buttons. The zoom under a message is for messages alone.'),
+    el('h3', '', 'Messages to keep'), ...mail.parts,
     el('h3', '', 'Your signature'), own('signature', 3, kept.signature || '', 'Your signature'),
     el('h3', '', 'Your taglines, one on each line'), own('taglines', 6, kept.taglines ?? TAGLINES.join('\n'), 'Your taglines'),
     el('h3', '', 'Connected boards'), el('label', 'tick', first, el('span', '', 'Get and Send when NoCarrier starts')),
     el('h3', '', 'NoCarrier'), `Version ${version}. Offline mailer from Reframe. F1 shows the keys.`,
     el('p', 'muted', 'Fonts: Jersey 10 by The Soft Type Project and Cascadia Mono by Microsoft (SIL Open Font Licence), and IBM VGA 8x16 from the Ultimate Oldschool PC Font Pack by VileR (CC BY-SA 4.0).'),
   ], [['Close', null]]);
+  const chosen = mail.read();
+  if (JSON.stringify(chosen) === JSON.stringify({ keep: was.keep, most: was.most, days: was.days })) return;
+  const over = await call('over', chosen);
+  if (over && !await question(`Clear ${many(over, 'older message')}?`, ['They are over the limits you chose, and go from this computer. Nothing changes on the board.'], [['Clear them', true, 'danger'], ['Leave it as it was', null, '']])) return;
+  await keepTo(chosen);
 }
 
 const KEYS = [['Space', 'Read on, through everything'], ['N', 'Next unread message'], ['Up, Down', 'Move in the list'], ['Left, Right', 'Fold a thread, unfold it'], ['Enter', 'Into the message'],
@@ -926,4 +970,5 @@ await reload();
 try {
   if (S.boards.length) { say(many(S.boards.reduce((n, b) => n + b.areas.reduce((m, a) => m + a.total, 0), 0), 'message') + ' on this computer'); await showFirst(); }
 } finally { await packetsCame(await ask('first_packets')); }          // whatever became of the first list
+await askLimits();
 await firstCall();

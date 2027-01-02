@@ -18,6 +18,8 @@ It works with any board that makes QWK packets. On a Reframe board, or one that 
 - Mail to you from every board in one place, starred messages, and each board's welcome, news and bulletins.
 - ANSI pictures in a PC font, and QWKE, CP437, Latin-1 and UTF-8 messages.
 - Searches everything you have.
+- Keeps the newest 500 messages of each area, or as many as you like, for as many days as you like. Or only the last packet, or everything. Starred and private
+  messages always stay.
 - Replies, private replies, new messages and forwarding, with quoting, drafts, an outbox, a signature and taglines. While you type it shows which letters the
   board has not got, and what they become.
 - Nothing is lost or posted twice without a word when the line breaks.
@@ -62,7 +64,7 @@ X is the version.
 
 ## Back up your messages
 
-NoCarrier keeps all your messages, drafts and signature in one file on your computer. Close NoCarrier, then copy that file somewhere safe. To go back to it, close NoCarrier and
+Your messages, drafts and signature are in one file on your computer. Close NoCarrier, then copy that file somewhere safe. To go back to it, close NoCarrier and
 put the copy in its place.
 
 - Windows: `%LOCALAPPDATA%\foo.reframe.nocarrier\nocarrier.sqlite3`

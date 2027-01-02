@@ -1,6 +1,6 @@
 // Calling a board: connecting to it, Get and Send, and hanging up. What is said to the board is in core/src/line.rs and ftp.rs.
 import { $, ask, button, call, el, hear, many, now, question, say } from './base.js';
-import { S, askSame, drawTools, openPackets, refresh, reload, showLetters } from './app.js';
+import { S, askLimits, askSame, drawTools, openPackets, refresh, reload, showLetters } from './app.js';
 import { asksFirst, isWriting, leaveWriting, settleSaved, waitingFor } from './letters.js';
 
 let busy = false, hungUp = false;
@@ -43,7 +43,7 @@ function summary(c) {
   const read = Math.max(0, c.seen - c.sent);
   const parts = [c.sent && `${many(c.sent, 'reply', 'replies')} sent`, c.waits && `${c.waits.toLocaleString('en-GB')} of them to be approved there`, c.refused && `${c.refused.toLocaleString('en-GB')} came back`,
     (c.new || !c.wrong) && (c.new ? many(c.new, 'new message') : 'nothing new'), read && `${read.toLocaleString('en-GB')} already read`,
-    c.left && !c.wrong && `${c.left.toLocaleString('en-GB')} more to get`];
+    c.cleared && `${many(c.cleared, 'older one')} cleared`, c.left && !c.wrong && `${c.left.toLocaleString('en-GB')} more to get`];
   return parts.filter(Boolean).join(', ');
 }
 
@@ -66,6 +66,7 @@ export async function getAndSend(boards, quiet = false) {
   if (isWriting()) await reload(); else await refresh();                          // one may have been begun meanwhile
   say(came.map(c => `${c.name}: ${[summary(c), c.wrong && (hungUp ? 'you hung up' : 'the call ended early')].filter(Boolean).join(', ')}`).join('. '));
   if (quiet) return;
+  await askLimits();
   for (const c of came.filter(c => c.wrong && !hungUp)) {
     const again = await question(`The call to ${c.name} ended early`, [sentence(c.wrong), ...(summary(c) ? [`Before that: ${summary(c)}.`] : []), 'Nothing is lost. What has not gone is still in the Outbox.'], [['OK', null], ...(c.unknown ? [['Connect again', true]] : [])]);
     if (again) return connectBoard();

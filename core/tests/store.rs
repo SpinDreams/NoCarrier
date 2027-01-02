@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use nocarrier_core::store::{LetterRow, Search, Store, Whose, MOST_FOUND};
+use nocarrier_core::store::{Keep, Keeping, LetterRow, Search, Store, Whose, MOST_FOUND};
 use nocarrier_core::{calls, qwk, Error, Page};
 use serde_json::json;
 
@@ -14,6 +14,9 @@ fn filled() -> Store {
     store.take("qwk", &reframe(), None).unwrap();
     store
 }
+
+/// With more messages in an area than are kept at first.
+const ALL: Keeping = Keeping { keep: Keep::All, most: 0, days: 0 };
 
 fn area(store: &Store, name: &str) -> i64 {
     store.boards().unwrap().iter().flat_map(|b| &b.areas).find(|a| a.name == name).unwrap().id
@@ -165,6 +168,7 @@ fn a_search_says_when_there_is_more() {
     let mut store = Store::in_memory().unwrap();
     let numbers: Vec<String> = (0..=MOST_FOUND).map(|n| n.to_string()).collect();
     let all: Vec<Raw> = numbers.iter().map(|number| Raw { number, ..PLAIN }).collect();
+    store.keep_to(&ALL).unwrap();
     store.take("qwk", &qwk::open(&bare(&all)).unwrap(), None).unwrap();
     let got = store.search(&Search { words: "hi".into(), ..Default::default() }).unwrap();
     assert!(got.more && got.rows.len() == MOST_FOUND);
@@ -468,6 +472,7 @@ fn many_are_deleted_at_once_and_wiped() {
     let numbers: Vec<String> = (1..=5_000).map(|n| n.to_string()).collect();
     let all: Vec<Raw> = numbers.iter().map(|number| Raw { number, text: b"hi, the word is zanzibar crossing", ..PLAIN }).collect();
     let mut store = Store::open(&file).unwrap();
+    store.keep_to(&ALL).unwrap();
     store.take("qwk", &qwk::open(&bare(&all)).unwrap(), None).unwrap();
     let area = store.boards().unwrap()[0].areas.iter().find(|a| a.total > 0).unwrap().id;
     let ids: Vec<i64> = store.messages(area).unwrap().iter().map(|m| m.id).collect();

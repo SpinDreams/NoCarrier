@@ -2201,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "nocarrier"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "keyring",
  "keyring-core",
@@ -2222,7 +2222,7 @@ dependencies = [
 
 [[package]]
 name = "nocarrier-core"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "flate2",
  "icu_normalizer",

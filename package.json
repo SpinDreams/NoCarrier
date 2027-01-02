@@ -1,7 +1,7 @@
 {
   "name": "nocarrier",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "NoCarrier: offline mailer from Reframe",
   "license": "MIT",
   "type": "module",

@@ -1,7 +1,7 @@
 //! What the window may ask for, by name. The window shows text strangers wrote, so this list is all it can do: nothing
 //! here takes the name of a file or an address.
 
-use crate::store::{Held, LetterRow, Search, Store, Whose};
+use crate::store::{Held, Keeping, LetterRow, Search, Store, Whose};
 use crate::{wrong, Delivery, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -104,7 +104,7 @@ pub fn call(store: &mut Store, name: &str, args: Value) -> Result<Value> {
                     settings.insert((*key).into(), value.into());
                 }
             }
-            Ok(json!({ "version": env!("CARGO_PKG_VERSION"), "settings": settings }))
+            Ok(json!({ "version": env!("CARGO_PKG_VERSION"), "settings": settings, "keeping": store.keeping()? }))
         }
         "boards" => back(store.boards()?),
         "messages" => back(store.messages(given::<One>(args)?.id)?),
@@ -162,6 +162,8 @@ pub fn call(store: &mut Store, name: &str, args: Value) -> Result<Value> {
             let Text { area, text } = given(args)?;
             back(store.changes(area, &text)?)
         }
+        "over" => back(store.over(&given::<Keeping>(args)?)?),
+        "keep_to" => back(store.keep_to(&given::<Keeping>(args)?)?),
         "set" => {
             let Set { key, value } = given(args)?;
             if !SETTINGS.contains(&key.as_str()) {

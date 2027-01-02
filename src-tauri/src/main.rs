@@ -59,6 +59,7 @@ fn take(app: &AppHandle, name: &str, file: &Path) -> Answer<Value> {
 
 /// Takes each file, and says for the window what became of it.
 fn take_all(app: &AppHandle, files: &[PathBuf]) -> Vec<Value> {
+    let _ = app.state::<Mail>().with(Store::opening);                // if that goes wrong, so does each file, and the window hears why
     files
         .iter()
         .map(|file| {

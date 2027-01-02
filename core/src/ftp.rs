@@ -589,6 +589,7 @@ pub fn call(net: &impl Net, mail: &impl Shared, board: i64, way: &Way, password:
     let mut out = Called { board, name: way.name.clone(), ..Default::default() };
     let door = Door::of(way, password);
     let mut run = || -> Result<()> {
+        mail.with(|store| store.calling(board))?;
         let left = take_landed(mail, board, &mut out);
         tell(format!("Calling {}", way.name));
         let mut session = match Session::open(net, &door)? {
@@ -620,7 +621,7 @@ pub fn call(net: &impl Net, mail: &impl Shared, board: i64, way: &Way, password:
         sent.and(left)
     };
     match run() {
-        Ok(()) => mail.with(|store| store.called(board, now))?,
+        Ok(()) => mail.with(|store| store.called(board, now, true))?,
         Err(why) => out.wrong = why.0,
     }
     Ok(out)
@@ -667,7 +668,7 @@ fn take_landed(mail: &impl Shared, board: i64, out: &mut Called) -> Result<()> {
                 }
             };
             store.stowed(id)?;
-            (out.new, out.name) = (out.new + taken.new, taken.name);
+            (out.new, out.cleared, out.name) = (out.new + taken.new, out.cleared + taken.cleared, taken.name);
             if taken.damaged {
                 came = wrong("The packet was damaged. All that could be read in it is here");
             }
